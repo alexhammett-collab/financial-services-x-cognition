@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Monitor,
@@ -19,6 +19,13 @@ import {
   Play,
   ShieldCheck,
   X,
+  Terminal,
+  Chrome,
+  FileText,
+  MessageSquare,
+  BarChart3,
+  Send,
+  CircleDot,
 } from "lucide-react";
 
 // ---------------------------------------------------------------------------
@@ -183,15 +190,188 @@ const orchestrationCapabilities = [
 ];
 
 const e2eFlowSteps = [
-  { step: "1", label: "Start web app", desc: "Launch locally on VM or connect to staging via VPN" },
-  { step: "2", label: "Browser login", desc: "Open browser, navigate, authenticate with test credentials" },
-  { step: "3", label: "Submit form", desc: "Create a new order through the web UI" },
-  { step: "4", label: "API verification", desc: "Hit backend API to verify order was persisted" },
-  { step: "5", label: "Database check", desc: "Query database via MCP to confirm record and fields" },
-  { step: "6", label: "CRM validation", desc: "Check Salesforce via API or browser for corresponding record" },
-  { step: "7", label: "Notification check", desc: "Monitor Slack via MCP for sales channel notification" },
-  { step: "8", label: "Video recording", desc: "Capture annotated recording of the entire flow" },
-  { step: "9", label: "Results report", desc: "Pass/fail assertions, screenshots, and video evidence" },
+  {
+    step: "1",
+    label: "Start web app",
+    desc: "Launch locally on VM or connect to staging via VPN",
+    icon: Terminal,
+    system: "Shell",
+    color: "emerald",
+    visualType: "terminal",
+    visual: {
+      title: "devin@vm:~/project",
+      lines: [
+        { type: "cmd", text: "$ npm run dev" },
+        { type: "out", text: "  VITE v5.4.1  ready in 340ms" },
+        { type: "out", text: "  ➜  Local:   http://localhost:3000/" },
+        { type: "out", text: "  ➜  Network: http://10.0.2.15:3000/" },
+        { type: "success", text: "✓ Application server running" },
+      ],
+    },
+  },
+  {
+    step: "2",
+    label: "Browser login",
+    desc: "Open browser, navigate, authenticate with test credentials",
+    icon: Chrome,
+    system: "Browser",
+    color: "sky",
+    visualType: "browser",
+    visual: {
+      url: "https://staging.orderapp.internal/login",
+      content: [
+        { type: "field", label: "Email", value: "qa-test@bank.internal" },
+        { type: "field", label: "Password", value: "••••••••••••" },
+        { type: "action", text: "→ Click \"Sign in\"" },
+        { type: "assertion", text: "✓ Dashboard loaded — welcome banner visible" },
+      ],
+    },
+  },
+  {
+    step: "3",
+    label: "Submit form",
+    desc: "Create a new order through the web UI",
+    icon: Send,
+    system: "Browser",
+    color: "cyan",
+    visualType: "browser",
+    visual: {
+      url: "https://staging.orderapp.internal/orders/new",
+      content: [
+        { type: "field", label: "Customer", value: "Acme Corp — ACC-2847" },
+        { type: "field", label: "Product", value: "Enterprise Licence (Annual)" },
+        { type: "field", label: "Amount", value: "£48,000.00" },
+        { type: "action", text: "→ Click \"Create Order\"" },
+        { type: "assertion", text: "✓ Order ORD-91204 created — confirmation page shown" },
+      ],
+    },
+  },
+  {
+    step: "4",
+    label: "API verification",
+    desc: "Hit backend API to verify order was persisted",
+    icon: Globe,
+    system: "API",
+    color: "blue",
+    visualType: "api",
+    visual: {
+      method: "GET",
+      endpoint: "/api/v2/orders/ORD-91204",
+      status: "200 OK",
+      response: `{
+  "id": "ORD-91204",
+  "customer": "ACC-2847",
+  "product": "enterprise_annual",
+  "amount": 48000.00,
+  "currency": "GBP",
+  "status": "confirmed",
+  "created_at": "2025-03-25T14:02:31Z"
+}`,
+      assertions: ["✓ Status 200", "✓ Order status = confirmed", "✓ Amount matches submission"],
+    },
+  },
+  {
+    step: "5",
+    label: "Database check",
+    desc: "Query database via MCP to confirm record and fields",
+    icon: Database,
+    system: "MCP → PostgreSQL",
+    color: "indigo",
+    visualType: "database",
+    visual: {
+      query: "SELECT id, customer_id, status, amount FROM orders WHERE id = 'ORD-91204';",
+      columns: ["id", "customer_id", "status", "amount"],
+      rows: [["ORD-91204", "ACC-2847", "confirmed", "48000.00"]],
+      assertions: ["✓ Record exists", "✓ Status = confirmed", "✓ Amount = £48,000.00"],
+    },
+  },
+  {
+    step: "6",
+    label: "CRM validation",
+    desc: "Check Salesforce via API or browser for corresponding record",
+    icon: FileText,
+    system: "Salesforce API",
+    color: "violet",
+    visualType: "api",
+    visual: {
+      method: "GET",
+      endpoint: "/services/data/v59.0/sobjects/Opportunity/OPP-91204",
+      status: "200 OK",
+      response: `{
+  "Id": "OPP-91204",
+  "Name": "Acme Corp — Enterprise Licence",
+  "StageName": "Closed Won",
+  "Amount": 48000.00,
+  "CloseDate": "2025-03-25",
+  "AccountId": "ACC-2847"
+}`,
+      assertions: ["✓ Opportunity created", "✓ Stage = Closed Won", "✓ Amount synced correctly"],
+    },
+  },
+  {
+    step: "7",
+    label: "Notification check",
+    desc: "Monitor Slack via MCP for sales channel notification",
+    icon: MessageSquare,
+    system: "MCP → Slack",
+    color: "amber",
+    visualType: "slack",
+    visual: {
+      channel: "#sales-notifications",
+      messages: [
+        {
+          bot: "OrderBot",
+          time: "14:02",
+          text: "🎉 New order confirmed: **ORD-91204** — Acme Corp, Enterprise Licence (Annual), £48,000.00",
+        },
+        {
+          bot: "OrderBot",
+          time: "14:02",
+          text: "Salesforce opportunity OPP-91204 created and linked.",
+        },
+      ],
+      assertion: "✓ Notification delivered to #sales-notifications",
+    },
+  },
+  {
+    step: "8",
+    label: "Video recording",
+    desc: "Capture annotated recording of the entire flow",
+    icon: Video,
+    system: "Screen capture",
+    color: "rose",
+    visualType: "video",
+    visual: {
+      duration: "2:14",
+      annotations: [
+        { time: "0:00", label: "Session start — environment setup" },
+        { time: "0:18", label: "Browser login flow" },
+        { time: "0:34", label: "Order form submission" },
+        { time: "0:52", label: "API verification call" },
+        { time: "1:08", label: "Database record check" },
+        { time: "1:24", label: "CRM validation" },
+        { time: "1:42", label: "Slack notification confirmed" },
+        { time: "2:00", label: "All assertions passed" },
+      ],
+    },
+  },
+  {
+    step: "9",
+    label: "Results report",
+    desc: "Pass/fail assertions, screenshots, and video evidence",
+    icon: BarChart3,
+    system: "Report",
+    color: "emerald",
+    visualType: "results",
+    visual: {
+      total: 9,
+      passed: 9,
+      failed: 0,
+      duration: "2m 14s",
+      systems: ["Web UI", "REST API", "PostgreSQL", "Salesforce", "Slack"],
+      artefacts: ["Screen recording (annotated)", "12 screenshots", "API response logs", "Database query results"],
+    },
+  },
 ];
 
 const comparisonRows = [
@@ -302,41 +482,458 @@ function CapabilityCard({ cap, isExpanded, onToggle, index }) {
   );
 }
 
+// ---------------------------------------------------------------------------
+// Visual panel renderers for each step type
+// ---------------------------------------------------------------------------
+
+function TerminalVisual({ visual }) {
+  return (
+    <div className="rounded-xl border border-white/10 bg-[#0d1117] overflow-hidden">
+      <div className="flex items-center gap-2 border-b border-white/8 bg-white/[0.03] px-4 py-2.5">
+        <div className="flex gap-1.5">
+          <div className="h-2.5 w-2.5 rounded-full bg-red-400/60" />
+          <div className="h-2.5 w-2.5 rounded-full bg-amber-400/60" />
+          <div className="h-2.5 w-2.5 rounded-full bg-emerald-400/60" />
+        </div>
+        <span className="ml-2 text-[11px] font-mono text-slate-500">{visual.title}</span>
+      </div>
+      <div className="p-4 font-mono text-[12px] leading-6 space-y-0.5">
+        {visual.lines.map((line, i) => (
+          <motion.div
+            key={i}
+            initial={{ opacity: 0, x: -8 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: i * 0.15, duration: 0.3 }}
+            className={
+              line.type === "cmd"
+                ? "text-cyan-300"
+                : line.type === "success"
+                ? "text-emerald-400"
+                : "text-slate-400"
+            }
+          >
+            {line.text}
+          </motion.div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function BrowserVisual({ visual }) {
+  return (
+    <div className="rounded-xl border border-white/10 bg-[#0d1117] overflow-hidden">
+      <div className="flex items-center gap-3 border-b border-white/8 bg-white/[0.03] px-4 py-2.5">
+        <div className="flex gap-1.5">
+          <div className="h-2.5 w-2.5 rounded-full bg-red-400/60" />
+          <div className="h-2.5 w-2.5 rounded-full bg-amber-400/60" />
+          <div className="h-2.5 w-2.5 rounded-full bg-emerald-400/60" />
+        </div>
+        <div className="flex-1 rounded-md bg-slate-800/80 px-3 py-1 text-[11px] font-mono text-slate-400 truncate">
+          {visual.url}
+        </div>
+      </div>
+      <div className="p-4 space-y-3">
+        {visual.content.map((item, i) => (
+          <motion.div
+            key={i}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: i * 0.12, duration: 0.3 }}
+          >
+            {item.type === "field" && (
+              <div className="flex items-center gap-3">
+                <span className="text-[11px] text-slate-500 w-20 shrink-0">{item.label}</span>
+                <div className="flex-1 rounded-lg border border-white/10 bg-slate-800/50 px-3 py-1.5 text-[12px] font-mono text-slate-300">
+                  {item.value}
+                </div>
+              </div>
+            )}
+            {item.type === "action" && (
+              <div className="text-[12px] font-medium text-cyan-300 bg-cyan-400/5 rounded-lg px-3 py-2 border border-cyan-400/15">
+                {item.text}
+              </div>
+            )}
+            {item.type === "assertion" && (
+              <div className="text-[12px] font-mono text-emerald-400">{item.text}</div>
+            )}
+          </motion.div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ApiVisual({ visual }) {
+  return (
+    <div className="rounded-xl border border-white/10 bg-[#0d1117] overflow-hidden">
+      <div className="flex items-center gap-3 border-b border-white/8 bg-white/[0.03] px-4 py-2.5">
+        <span className="rounded bg-blue-400/15 px-2 py-0.5 text-[10px] font-bold text-blue-300">
+          {visual.method}
+        </span>
+        <span className="text-[11px] font-mono text-slate-400 truncate">{visual.endpoint}</span>
+        <span className="ml-auto rounded bg-emerald-400/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+          {visual.status}
+        </span>
+      </div>
+      <motion.div
+        className="p-4"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ delay: 0.2, duration: 0.4 }}
+      >
+        <pre className="text-[11px] font-mono leading-5 text-slate-400 overflow-x-auto">
+          {visual.response}
+        </pre>
+      </motion.div>
+      <div className="border-t border-white/8 px-4 py-3 space-y-1">
+        {visual.assertions.map((a, i) => (
+          <motion.div
+            key={i}
+            initial={{ opacity: 0, x: -6 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.4 + i * 0.1, duration: 0.25 }}
+            className="text-[11px] font-mono text-emerald-400"
+          >
+            {a}
+          </motion.div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function DatabaseVisual({ visual }) {
+  return (
+    <div className="rounded-xl border border-white/10 bg-[#0d1117] overflow-hidden">
+      <div className="border-b border-white/8 bg-white/[0.03] px-4 py-2.5 flex items-center gap-2">
+        <Database className="h-3.5 w-3.5 text-indigo-400" />
+        <span className="text-[11px] font-mono text-slate-500">PostgreSQL query</span>
+      </div>
+      <motion.div
+        className="px-4 py-3 border-b border-white/8"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ delay: 0.1, duration: 0.3 }}
+      >
+        <pre className="text-[11px] font-mono text-cyan-300/80 whitespace-pre-wrap">{visual.query}</pre>
+      </motion.div>
+      <motion.div
+        className="p-4"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ delay: 0.3, duration: 0.4 }}
+      >
+        <div className="overflow-x-auto">
+          <table className="w-full text-[11px] font-mono">
+            <thead>
+              <tr className="border-b border-white/10">
+                {visual.columns.map((col) => (
+                  <th key={col} className="pb-2 pr-4 text-left font-semibold text-slate-400">
+                    {col}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {visual.rows.map((row, ri) => (
+                <tr key={ri}>
+                  {row.map((cell, ci) => (
+                    <td key={ci} className="py-2 pr-4 text-slate-300">
+                      {cell}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="mt-3 text-[10px] text-slate-500">1 row returned</div>
+      </motion.div>
+      <div className="border-t border-white/8 px-4 py-3 space-y-1">
+        {visual.assertions.map((a, i) => (
+          <motion.div
+            key={i}
+            initial={{ opacity: 0, x: -6 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.5 + i * 0.1, duration: 0.25 }}
+            className="text-[11px] font-mono text-emerald-400"
+          >
+            {a}
+          </motion.div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function SlackVisual({ visual }) {
+  return (
+    <div className="rounded-xl border border-white/10 bg-[#0d1117] overflow-hidden">
+      <div className="border-b border-white/8 bg-white/[0.03] px-4 py-2.5 flex items-center gap-2">
+        <MessageSquare className="h-3.5 w-3.5 text-amber-400" />
+        <span className="text-[11px] font-semibold text-slate-400">{visual.channel}</span>
+      </div>
+      <div className="p-4 space-y-4">
+        {visual.messages.map((msg, i) => (
+          <motion.div
+            key={i}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.2 + i * 0.25, duration: 0.35 }}
+            className="flex gap-3"
+          >
+            <div className="h-8 w-8 shrink-0 rounded-lg bg-gradient-to-br from-amber-400/20 to-orange-400/10 flex items-center justify-center">
+              <span className="text-[10px] font-bold text-amber-300">OB</span>
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-[12px] font-semibold text-white">{msg.bot}</span>
+                <span className="text-[10px] text-slate-500">{msg.time}</span>
+              </div>
+              <div className="mt-0.5 text-[12px] leading-relaxed text-slate-300">{msg.text}</div>
+            </div>
+          </motion.div>
+        ))}
+      </div>
+      <div className="border-t border-white/8 px-4 py-3">
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 0.7, duration: 0.3 }}
+          className="text-[11px] font-mono text-emerald-400"
+        >
+          {visual.assertion}
+        </motion.div>
+      </div>
+    </div>
+  );
+}
+
+function VideoVisual({ visual }) {
+  return (
+    <div className="rounded-xl border border-white/10 bg-[#0d1117] overflow-hidden">
+      <div className="border-b border-white/8 bg-white/[0.03] px-4 py-2.5 flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Video className="h-3.5 w-3.5 text-rose-400" />
+          <span className="text-[11px] font-semibold text-slate-400">Session recording</span>
+        </div>
+        <span className="text-[11px] font-mono text-slate-500">{visual.duration}</span>
+      </div>
+      <div className="p-4">
+        {/* Mock video player */}
+        <div className="relative rounded-lg bg-slate-800/50 border border-white/5 aspect-video flex items-center justify-center mb-4">
+          <div className="absolute inset-0 bg-gradient-to-br from-rose-500/5 to-violet-500/5 rounded-lg" />
+          <motion.div
+            className="flex items-center gap-3"
+            animate={{ opacity: [0.5, 1, 0.5] }}
+            transition={{ duration: 2, repeat: Infinity }}
+          >
+            <div className="h-10 w-10 rounded-full bg-white/10 flex items-center justify-center">
+              <Play className="h-5 w-5 text-white/60 ml-0.5" />
+            </div>
+            <div className="text-[11px] text-slate-400">Annotated recording — {visual.duration}</div>
+          </motion.div>
+          {/* Progress bar */}
+          <div className="absolute bottom-3 left-3 right-3">
+            <div className="h-1 rounded-full bg-white/10">
+              <motion.div
+                className="h-full rounded-full bg-rose-400/60"
+                initial={{ width: "0%" }}
+                animate={{ width: "100%" }}
+                transition={{ duration: 8, ease: "linear" }}
+              />
+            </div>
+          </div>
+        </div>
+        {/* Annotations timeline */}
+        <div className="text-[11px] font-semibold text-slate-400 mb-2">Annotations</div>
+        <div className="space-y-1.5">
+          {visual.annotations.map((ann, i) => (
+            <motion.div
+              key={i}
+              initial={{ opacity: 0, x: -6 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: i * 0.08, duration: 0.25 }}
+              className="flex items-center gap-3 text-[11px]"
+            >
+              <span className="font-mono text-rose-300/70 w-10 shrink-0">{ann.time}</span>
+              <div className="h-1.5 w-1.5 rounded-full bg-rose-400/40 shrink-0" />
+              <span className="text-slate-400">{ann.label}</span>
+            </motion.div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ResultsVisual({ visual }) {
+  const percentage = Math.round((visual.passed / visual.total) * 100);
+  return (
+    <div className="rounded-xl border border-white/10 bg-[#0d1117] overflow-hidden">
+      <div className="border-b border-white/8 bg-white/[0.03] px-4 py-2.5 flex items-center gap-2">
+        <BarChart3 className="h-3.5 w-3.5 text-emerald-400" />
+        <span className="text-[11px] font-semibold text-slate-400">Test results summary</span>
+      </div>
+      <div className="p-4 space-y-5">
+        {/* Pass rate ring */}
+        <motion.div
+          className="flex items-center gap-6"
+          initial={{ opacity: 0, scale: 0.9 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ delay: 0.15, duration: 0.4 }}
+        >
+          <div className="relative h-20 w-20 shrink-0">
+            <svg viewBox="0 0 36 36" className="h-20 w-20 -rotate-90">
+              <circle cx="18" cy="18" r="15.91" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="3" />
+              <motion.circle
+                cx="18" cy="18" r="15.91" fill="none" stroke="#34d399" strokeWidth="3"
+                strokeDasharray="100"
+                initial={{ strokeDashoffset: 100 }}
+                animate={{ strokeDashoffset: 100 - percentage }}
+                transition={{ delay: 0.3, duration: 1.2, ease: "easeOut" }}
+                strokeLinecap="round"
+              />
+            </svg>
+            <div className="absolute inset-0 flex items-center justify-center">
+              <span className="text-lg font-bold text-emerald-400">{percentage}%</span>
+            </div>
+          </div>
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-[12px]">
+              <div className="h-2 w-2 rounded-full bg-emerald-400" />
+              <span className="text-white font-medium">{visual.passed} passed</span>
+            </div>
+            <div className="flex items-center gap-2 text-[12px]">
+              <div className="h-2 w-2 rounded-full bg-red-400/50" />
+              <span className="text-slate-400">{visual.failed} failed</span>
+            </div>
+            <div className="text-[11px] text-slate-500 mt-1">Duration: {visual.duration}</div>
+          </div>
+        </motion.div>
+
+        {/* Systems tested */}
+        <div>
+          <div className="text-[11px] font-semibold text-slate-400 mb-2">Systems tested</div>
+          <div className="flex flex-wrap gap-1.5">
+            {visual.systems.map((sys, i) => (
+              <motion.span
+                key={sys}
+                initial={{ opacity: 0, scale: 0.8 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ delay: 0.5 + i * 0.08, duration: 0.25 }}
+                className="rounded-full bg-white/8 border border-white/10 px-2.5 py-1 text-[10px] text-slate-300"
+              >
+                {sys}
+              </motion.span>
+            ))}
+          </div>
+        </div>
+
+        {/* Artefacts */}
+        <div>
+          <div className="text-[11px] font-semibold text-slate-400 mb-2">Artefacts generated</div>
+          <div className="space-y-1.5">
+            {visual.artefacts.map((art, i) => (
+              <motion.div
+                key={art}
+                initial={{ opacity: 0, x: -6 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 0.7 + i * 0.08, duration: 0.25 }}
+                className="flex items-center gap-2 text-[11px] text-slate-400"
+              >
+                <CheckCircle2 className="h-3 w-3 text-emerald-400/60 shrink-0" />
+                {art}
+              </motion.div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function StepVisualPanel({ step }) {
+  if (!step) return null;
+  const renderers = {
+    terminal: TerminalVisual,
+    browser: BrowserVisual,
+    api: ApiVisual,
+    database: DatabaseVisual,
+    slack: SlackVisual,
+    video: VideoVisual,
+    results: ResultsVisual,
+  };
+  const Renderer = renderers[step.visualType];
+  if (!Renderer) return null;
+  return <Renderer visual={step.visual} />;
+}
+
+// ---------------------------------------------------------------------------
+// Color map helper
+// ---------------------------------------------------------------------------
+
+const colorMap = {
+  emerald: { border: "border-emerald-400/30", bg: "bg-emerald-400/10", text: "text-emerald-300", dot: "bg-emerald-400" },
+  sky: { border: "border-sky-400/30", bg: "bg-sky-400/10", text: "text-sky-300", dot: "bg-sky-400" },
+  cyan: { border: "border-cyan-400/30", bg: "bg-cyan-400/10", text: "text-cyan-300", dot: "bg-cyan-400" },
+  blue: { border: "border-blue-400/30", bg: "bg-blue-400/10", text: "text-blue-300", dot: "bg-blue-400" },
+  indigo: { border: "border-indigo-400/30", bg: "bg-indigo-400/10", text: "text-indigo-300", dot: "bg-indigo-400" },
+  violet: { border: "border-violet-400/30", bg: "bg-violet-400/10", text: "text-violet-300", dot: "bg-violet-400" },
+  amber: { border: "border-amber-400/30", bg: "bg-amber-400/10", text: "text-amber-300", dot: "bg-amber-400" },
+  rose: { border: "border-rose-400/30", bg: "bg-rose-400/10", text: "text-rose-300", dot: "bg-rose-400" },
+};
+
+// ---------------------------------------------------------------------------
+// E2E Flow Visualization (redesigned)
+// ---------------------------------------------------------------------------
+
 function E2EFlowVisualization() {
-  const [activeStep, setActiveStep] = useState(-1);
+  const [activeStep, setActiveStep] = useState(0);
   const [isAnimating, setIsAnimating] = useState(false);
+  const intervalRef = useRef(null);
 
   const runAnimation = useCallback(() => {
     if (isAnimating) return;
     setIsAnimating(true);
-    setActiveStep(-1);
-    let step = -1;
-    const interval = setInterval(() => {
+    setActiveStep(0);
+    let step = 0;
+    intervalRef.current = setInterval(() => {
       step += 1;
       if (step >= e2eFlowSteps.length) {
-        clearInterval(interval);
+        clearInterval(intervalRef.current);
         setTimeout(() => {
           setIsAnimating(false);
         }, 2000);
         return;
       }
       setActiveStep(step);
-    }, 600);
+    }, 1800);
   }, [isAnimating]);
 
+  useEffect(() => {
+    return () => {
+      if (intervalRef.current) clearInterval(intervalRef.current);
+    };
+  }, []);
+
+  const currentStep = e2eFlowSteps[activeStep] ?? null;
+
   return (
-    <div className="mt-8 rounded-2xl border border-white/10 bg-slate-950/60 p-5 sm:p-6">
-      <div className="flex items-center justify-between gap-4 mb-6">
+    <div className="mt-8 rounded-2xl border border-white/10 bg-slate-950/60 overflow-hidden">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/8 p-4 sm:p-5">
         <div>
           <div className="text-sm font-medium text-white">Multi-system E2E test flow</div>
           <div className="mt-1 text-xs text-slate-400">
-            A single Devin session — no hand-coded test scripts required
+            A single Devin session — click any step or run the full simulation
           </div>
         </div>
         <button
           onClick={runAnimation}
           disabled={isAnimating}
-          className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium transition ${
+          className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium transition shrink-0 ${
             isAnimating
               ? "border-cyan-400/30 bg-cyan-400/10 text-cyan-200 cursor-wait"
               : "border-white/15 bg-white/5 text-white hover:border-cyan-400/40 hover:bg-cyan-400/10"
@@ -347,62 +944,125 @@ function E2EFlowVisualization() {
           ) : (
             <Play className="h-3.5 w-3.5" />
           )}
-          {isAnimating ? "Running…" : "Run flow"}
+          {isAnimating ? "Running…" : "Simulate flow"}
         </button>
       </div>
 
-      <div className="grid gap-2 sm:grid-cols-3">
-        {e2eFlowSteps.map((item, i) => {
-          const isActive = activeStep >= i;
-          return (
-            <motion.div
-              key={item.step}
-              className={`relative rounded-xl border p-3 transition-all duration-300 ${
-                isActive
-                  ? "border-cyan-400/30 bg-cyan-400/5"
-                  : "border-white/8 bg-white/[0.02]"
-              }`}
-              animate={
-                activeStep === i
-                  ? { scale: [1, 1.02, 1] }
-                  : {}
-              }
-              transition={{ duration: 0.3 }}
-            >
-              <div className="flex items-start gap-3">
-                <div
-                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold transition-colors duration-300 ${
-                    isActive
-                      ? "bg-cyan-400/20 text-cyan-200"
-                      : "bg-white/8 text-slate-500"
-                  }`}
-                >
-                  {item.step}
-                </div>
-                <div>
+      {/* Progress bar */}
+      <div className="h-1 bg-white/5">
+        <motion.div
+          className="h-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-violet-400"
+          initial={{ width: "0%" }}
+          animate={{ width: `${((activeStep + 1) / e2eFlowSteps.length) * 100}%` }}
+          transition={{ duration: 0.5, ease: "easeOut" }}
+        />
+      </div>
+
+      <div className="grid lg:grid-cols-[320px_1fr]">
+        {/* Timeline - left panel */}
+        <div className="border-b lg:border-b-0 lg:border-r border-white/8 overflow-y-auto max-h-[600px]">
+          {e2eFlowSteps.map((item, i) => {
+            const Icon = item.icon;
+            const colors = colorMap[item.color] ?? colorMap.cyan;
+            const isActive = activeStep === i;
+            const isPast = activeStep > i;
+
+            return (
+              <button
+                key={item.step}
+                onClick={() => { if (!isAnimating) setActiveStep(i); }}
+                className={`w-full text-left flex items-center gap-3 px-4 py-3 border-b border-white/5 transition-all duration-300 ${
+                  isActive
+                    ? "bg-white/[0.06]"
+                    : isPast
+                    ? "bg-white/[0.02]"
+                    : "hover:bg-white/[0.03]"
+                }`}
+              >
+                {/* Step indicator */}
+                <div className="relative shrink-0">
                   <div
-                    className={`text-xs font-medium transition-colors duration-300 ${
-                      isActive ? "text-white" : "text-slate-400"
+                    className={`flex h-8 w-8 items-center justify-center rounded-lg transition-all duration-300 ${
+                      isActive
+                        ? `${colors.bg} ${colors.border} border`
+                        : isPast
+                        ? "bg-emerald-400/10 border border-emerald-400/20"
+                        : "bg-white/5 border border-white/8"
                     }`}
                   >
-                    {item.label}
+                    {isPast ? (
+                      <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                    ) : (
+                      <Icon
+                        className={`h-4 w-4 transition-colors duration-300 ${
+                          isActive ? colors.text : "text-slate-500"
+                        }`}
+                      />
+                    )}
                   </div>
-                  <div className="mt-0.5 text-[11px] leading-snug text-slate-500">
+                  {isActive && (
+                    <motion.div
+                      className={`absolute -inset-1 rounded-xl ${colors.bg} opacity-40`}
+                      animate={{ opacity: [0.2, 0.5, 0.2] }}
+                      transition={{ duration: 1.5, repeat: Infinity }}
+                    />
+                  )}
+                </div>
+
+                {/* Step text */}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`text-[12px] font-medium transition-colors duration-300 ${
+                        isActive ? "text-white" : isPast ? "text-slate-300" : "text-slate-400"
+                      }`}
+                    >
+                      {item.label}
+                    </span>
+                    <span
+                      className={`text-[9px] rounded px-1.5 py-0.5 font-semibold uppercase tracking-wider ${
+                        isActive ? `${colors.bg} ${colors.text}` : "bg-white/5 text-slate-500"
+                      }`}
+                    >
+                      {item.system}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 text-[11px] leading-snug text-slate-500 truncate">
                     {item.desc}
                   </div>
                 </div>
-              </div>
-              {isActive && activeStep === i && (
-                <motion.div
-                  className="absolute inset-0 rounded-xl bg-cyan-400/5"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: [0, 0.6, 0] }}
-                  transition={{ duration: 0.8 }}
-                />
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Visual panel - right */}
+        <div className="p-4 sm:p-5 min-h-[300px]">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeStep}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -12 }}
+              transition={{ duration: 0.35 }}
+            >
+              {currentStep && (
+                <>
+                  <div className="flex items-center gap-2 mb-4">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      Step {currentStep.step} of {e2eFlowSteps.length}
+                    </span>
+                    <span className="text-[10px] text-slate-600">•</span>
+                    <span className={`text-[10px] font-semibold uppercase tracking-wider ${colorMap[currentStep.color]?.text ?? "text-cyan-300"}`}>
+                      {currentStep.system}
+                    </span>
+                  </div>
+                  <StepVisualPanel step={currentStep} />
+                </>
               )}
             </motion.div>
-          );
-        })}
+          </AnimatePresence>
+        </div>
       </div>
     </div>
   );
