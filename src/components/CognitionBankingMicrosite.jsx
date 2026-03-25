@@ -23,6 +23,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import IncidentPipeline from "@/components/IncidentPipeline";
+import TestingCapabilities from "@/components/TestingCapabilities";
 
 const sectionFade = {
   hidden: { opacity: 0, y: 24 },
@@ -195,6 +196,7 @@ export default function CognitionBankingMicrosite() {
               { label: 'Why now', id: 'strategy' },
               { label: 'Surfaces', id: 'surfaces' },
               { label: 'Control plane', id: 'demo-flow' },
+              { label: 'Testing', id: 'testing' },
               { label: 'Use cases', id: 'use-cases' },
             ].map((nav) => (
               <button
@@ -414,6 +416,24 @@ export default function CognitionBankingMicrosite() {
 
           <div className="mt-10">
             <IncidentPipeline />
+          </div>
+        </motion.section>
+
+        <motion.section id="testing" initial="hidden" whileInView="show" viewport={{ once: true, amount: 0.08 }} variants={sectionFade} className="mt-20">
+          <div className="max-w-3xl">
+            <div className="mb-3 text-xs font-semibold uppercase tracking-[0.22em] text-cyan-300">
+              Testing capability
+            </div>
+            <h2 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">
+              Autonomous end-to-end testing across integrated systems
+            </h2>
+            <p className="mt-4 text-sm leading-7 text-slate-300 sm:text-base">
+              Devin replaces hand-coded test scripts with autonomous, cross-system testing that spans UIs, APIs, databases, and third-party services. Explore the capabilities, see a live E2E flow, and compare against traditional frameworks.
+            </p>
+          </div>
+
+          <div className="mt-10">
+            <TestingCapabilities />
           </div>
         </motion.section>
 
